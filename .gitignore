@@ -1,0 +1,11 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Local SQLite DB
+email_sender.db
+
+# Hugging Face / TinyLlama model files (huge, downloaded locally)
+models/

@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Email Sender</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      max-width: 560px;
+      margin: 2rem auto;
+      padding: 0 1rem;
+      color: #1a1a1a;
+      background: #f5f5f5;
+    }
+    h1 {
+      font-size: 1.5rem;
+      font-weight: 600;
+      margin-bottom: 1rem;
+      color: #0d0d0d;
+    }
+    .nav {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1.5rem;
+      border-radius: 999px;
+      background: #e5e7eb;
+      padding: 0.25rem;
+    }
+    .nav button {
+      flex: 1;
+      width: auto;
+      background: transparent;
+      color: #374151;
+      padding: 0.5rem 0.75rem;
+      font-size: 0.875rem;
+      border-radius: 999px;
+      border: none;
+    }
+    .nav button:hover {
+      background: #e5e7eb;
+      color: #111827;
+    }
+    .nav button.active {
+      background: #2563eb;
+      color: #ffffff;
+    }
+    label {
+      display: block;
+      font-size: 0.875rem;
+      font-weight: 500;
+      margin-bottom: 0.375rem;
+    }
+    input, textarea {
+      width: 100%;
+      padding: 0.625rem 0.75rem;
+      font-size: 0.9375rem;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      margin-bottom: 1rem;
+    }
+    textarea {
+      min-height: 120px;
+      resize: vertical;
+      font-family: inherit;
+    }
+    input:focus, textarea:focus {
+      outline: none;
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.2);
+    }
+    .hint {
+      font-size: 0.75rem;
+      color: #666;
+      margin-top: 0.25rem;
+      margin-bottom: 1rem;
+    }
+    button {
+      background: #2563eb;
+      color: white;
+      border: none;
+      padding: 0.625rem 1.25rem;
+      font-size: 0.9375rem;
+      font-weight: 500;
+      border-radius: 6px;
+      cursor: pointer;
+      width: 100%;
+    }
+    button:hover {
+      background: #1d4ed8;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+    #result {
+      margin-top: 1.5rem;
+      padding: 1rem;
+      border-radius: 6px;
+      font-size: 0.9375rem;
+    }
+    #result.success {
+      background: #dcfce7;
+      color: #166534;
+    }
+    #result.error {
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    #result.hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <h1>Email tools</h1>
+
+  <div class="nav">
+    <button type="button" id="nav-send" class="active">Email sender</button>
+    <button type="button" id="nav-fetch">Fetch GitHub users</button>
+  </div>
+
+  <div id="section-send">
+  <form id="form">
+    <label for="topic">Email template / theme</label>
+    <textarea id="topic" name="topic" placeholder="Write a multi-line theme/template. AI will generate a unique polite email from this for each user." required autofocus></textarea>
+    <p class="hint">Used by the background sender. Subject from .env (EMAIL_SUBJECT).</p>
+
+    <label for="daily-limit">Max emails per day</label>
+    <input type="number" id="daily-limit" name="daily_limit" min="1" max="100" value="25">
+    <p class="hint">To avoid spam, keep this small (e.g. 20–30 emails/day).</p>
+
+    <label for="interval-minutes">Interval between emails (minutes)</label>
+    <input type="number" id="interval-minutes" name="interval_minutes" min="5" max="1440" value="15">
+    <p class="hint">Background service sends roughly one email every N minutes, rotating SMTP configs.</p>
+
+    <button type="submit" id="btn">Save auto email config</button>
+  </form>
+
+  <div id="result" class="hidden"></div>
+
+  <h3 style="font-size: 1rem; margin: 1.5rem 0 0.5rem;">Background email sender</h3>
+  <p id="auto-email-status" class="hint">Loading status...</p>
+  <button type="button" id="auto-email-toggle" style="width:auto;margin-bottom:1rem;">Pause</button>
+  </div>
+
+  <div id="section-fetch" style="display:none;">
+  <h2 style="font-size: 1.2rem; margin-bottom: 0.75rem;">Fetch GitHub users</h2>
+  <form id="gh-form">
+    <label for="gh-country">Country</label>
+    <input type="text" id="gh-country" name="country" placeholder="e.g. United States" required>
+
+    <label for="gh-state">State / Region (optional)</label>
+    <input type="text" id="gh-state" name="state" placeholder="e.g. California">
+
+    <label for="gh-joined">Joined GitHub</label>
+    <select id="gh-joined" name="joined">
+      <option value="1m">within last 1 month</option>
+      <option value="6m">within last 6 months</option>
+      <option value="1y" selected>within last 1 year</option>
+      <option value="3y">within last 3 years</option>
+      <option value="5y">within last 5 years</option>
+      <option value="8y">within last 8+ years</option>
+    </select>
+
+    <label for="gh-email-domain" style="margin-top: 1rem;">Email domain (API filter)</label>
+    <select id="gh-email-domain" name="email_domain">
+      <option value="">All allowed (filter in app)</option>
+      <option value="gmail">Gmail</option>
+      <option value="yahoo">Yahoo</option>
+      <option value="outlook">Outlook</option>
+      <option value="hotmail">Hotmail</option>
+      <option value="icloud">iCloud</option>
+      <option value="edu">.edu (app filter only)</option>
+    </select>
+    <p class="hint">When set, GitHub returns only users whose public email contains that domain. .edu has no API filter; we still save only allowed domains.</p>
+
+    <label for="gh-limit">Users per page</label>
+    <input type="number" id="gh-limit" name="limit" min="1" max="100" value="50">
+    <p class="hint">Each click moves to the next page automatically for this country/state/joined/domain filter. Only users with a public email from Gmail, Outlook, Hotmail, Yahoo, iCloud, or .edu are saved.</p>
+
+    <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
+      <button type="submit" id="gh-btn">Fetch &amp; Save to DB</button>
+      <button type="button" id="gh-schedule-btn">Add to background fetch</button>
+    </div>
+  </form>
+
+  <div id="gh-result" class="hidden"></div>
+
+  <h3 style="font-size: 1rem; margin: 1.5rem 0 0.5rem;">Background fetch (runs until rate limited, then resumes)</h3>
+  <ul id="gh-schedule-list" style="list-style: none; padding: 0; margin: 0; font-size: 0.875rem;"></ul>
+  </div>
+
+  <script>
+    const form = document.getElementById('form');
+    const result = document.getElementById('result');
+    const btn = document.getElementById('btn');
+    const autoStatus = document.getElementById('auto-email-status');
+    const autoToggle = document.getElementById('auto-email-toggle');
+
+    const ghForm = document.getElementById('gh-form');
+    const ghResult = document.getElementById('gh-result');
+    const ghBtn = document.getElementById('gh-btn');
+
+    const sectionSend = document.getElementById('section-send');
+    const sectionFetch = document.getElementById('section-fetch');
+    const navSend = document.getElementById('nav-send');
+    const navFetch = document.getElementById('nav-fetch');
+
+    function showSection(which) {
+      if (which === 'send') {
+        sectionSend.style.display = '';
+        sectionFetch.style.display = 'none';
+        navSend.classList.add('active');
+        navFetch.classList.remove('active');
+      } else {
+        sectionSend.style.display = 'none';
+        sectionFetch.style.display = '';
+        navSend.classList.remove('active');
+        navFetch.classList.add('active');
+      }
+    }
+
+    navSend.addEventListener('click', () => showSection('send'));
+
+    async function loadAutoEmailConfig() {
+      try {
+        const res = await fetch('/email/auto-config');
+        const data = await res.json();
+        if (!data.ok) return;
+        const cfg = data.config;
+        if (!cfg) {
+          autoStatus.textContent = 'Auto sender is not configured yet.';
+          autoToggle.textContent = 'Start';
+          autoToggle.disabled = true;
+          return;
+        }
+        document.getElementById('topic').value = cfg.topic || '';
+        document.getElementById('daily-limit').value = cfg.daily_limit || 25;
+        document.getElementById('interval-minutes').value = cfg.interval_minutes || 15;
+        const active = cfg.is_active;
+        autoStatus.textContent = active
+          ? `Running. Sent today: ${cfg.sent_today}/${cfg.daily_limit}.`
+          : `Paused. Sent today: ${cfg.sent_today}/${cfg.daily_limit}.`;
+        autoToggle.textContent = active ? 'Pause' : 'Resume';
+        autoToggle.disabled = false;
+      } catch (_) {
+        autoStatus.textContent = 'Could not load auto sender status.';
+        autoToggle.disabled = true;
+      }
+    }
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      result.className = 'hidden';
+      result.textContent = '';
+      btn.disabled = true;
+
+      try {
+        const res = await fetch('/email/auto-config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: document.getElementById('topic').value,
+            daily_limit: document.getElementById('daily-limit').value,
+            interval_minutes: document.getElementById('interval-minutes').value
+          })
+        });
+        const data = await res.json();
+
+        if (data.ok) {
+          result.className = 'success';
+          result.textContent = 'Auto email sender configuration saved. Background service will use it.';
+        } else {
+          result.className = 'error';
+          result.textContent = data.error || 'Something went wrong';
+        }
+      } catch (err) {
+        result.className = 'error';
+        result.textContent = 'Network error: ' + err.message;
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    autoToggle.addEventListener('click', async () => {
+      try {
+        const wantActive = autoToggle.textContent === 'Resume';
+        const res = await fetch('/email/auto-config/toggle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_active: wantActive })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          loadAutoEmailConfig();
+        }
+      } catch (_) {
+        // ignore
+      }
+    });
+
+    ghForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      ghResult.className = 'hidden';
+      ghResult.textContent = '';
+      ghBtn.disabled = true;
+
+      try {
+        const res = await fetch('/github/fetch-users', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            country: document.getElementById('gh-country').value.trim(),
+            state: document.getElementById('gh-state').value.trim(),
+            joined: document.getElementById('gh-joined').value,
+            email_domain: document.getElementById('gh-email-domain').value.trim(),
+            limit: document.getElementById('gh-limit').value
+          })
+        });
+        const data = await res.json();
+
+        if (data.ok) {
+          ghResult.className = 'success';
+          ghResult.textContent = `Page ${data.page}: touched ${data.touched} GitHub accounts. Inserted ${data.inserted} new users, updated ${data.updated} existing.`;
+        } else {
+          ghResult.className = 'error';
+          ghResult.textContent = data.error || 'Something went wrong while fetching GitHub users';
+        }
+      } catch (err) {
+        ghResult.className = 'error';
+        ghResult.textContent = 'Network error: ' + err.message;
+      } finally {
+        ghBtn.disabled = false;
+      }
+    });
+
+    const ghScheduleBtn = document.getElementById('gh-schedule-btn');
+    const ghScheduleList = document.getElementById('gh-schedule-list');
+
+    async function loadSchedules() {
+      try {
+        const res = await fetch('/github/schedule');
+        const data = await res.json();
+        if (!data.ok || !data.schedules) return;
+        if (data.schedules.length === 0) {
+          ghScheduleList.innerHTML = '<li class="hint">No background jobs. Add one with the button above.</li>';
+          return;
+        }
+        ghScheduleList.innerHTML = data.schedules.map(s => {
+          const label = [s.country, s.state, s.joined_range, s.email_domain || 'all'].filter(Boolean).join(' / ');
+          return `<li style="display:flex;align-items:center;gap:0.5rem;margin-bottom:0.25rem;">
+            <span>${label}</span>
+            <button type="button" class="remove-schedule" data-id="${s.id}" style="width:auto;padding:0.25rem 0.5rem;font-size:0.75rem;">Remove</button>
+          </li>`;
+        }).join('');
+        ghScheduleList.querySelectorAll('.remove-schedule').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.dataset.id;
+            try {
+              await fetch(`/github/schedule/${id}`, { method: 'DELETE' });
+              loadSchedules();
+            } catch (e) { /* ignore */ }
+          });
+        });
+      } catch (e) {
+        ghScheduleList.innerHTML = '<li class="hint">Could not load schedules.</li>';
+      }
+    }
+
+    ghScheduleBtn.addEventListener('click', async () => {
+      ghResult.className = 'hidden';
+      ghResult.textContent = '';
+      try {
+        const res = await fetch('/github/schedule', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            country: document.getElementById('gh-country').value.trim(),
+            state: document.getElementById('gh-state').value.trim(),
+            joined: document.getElementById('gh-joined').value,
+            email_domain: document.getElementById('gh-email-domain').value.trim(),
+            limit: document.getElementById('gh-limit').value
+          })
+        });
+        const data = await res.json();
+        if (data.ok) {
+          ghResult.className = 'success';
+          ghResult.textContent = data.message || 'Added to background fetch. Worker will run until rate limited, then resume.';
+          loadSchedules();
+        } else {
+          ghResult.className = 'error';
+          ghResult.textContent = data.error || 'Failed to add schedule';
+        }
+      } catch (err) {
+        ghResult.className = 'error';
+        ghResult.textContent = 'Network error: ' + err.message;
+      }
+    });
+
+    navFetch.addEventListener('click', () => { showSection('fetch'); loadSchedules(); });
+    showSection('send');
+    loadAutoEmailConfig();
+    loadSchedules();
+  </script>
+</body>
+</html>
